@@ -100,6 +100,29 @@ public final class F5LogTest {
             equal(kv(chunk + "\r\n3\r\nx").status(), F5Log.Status.PARTIAL, "short chunk");
             isTrue(kv(chunk + "Content-Length: 3\r\n\r\n0\r\n\r\n").warnings().contains("framing"), "conflict");
         });
+        Harness.test("AI can select only a constant field name in the same snapshot", () -> {
+            String secret = "DO_NOT_EXPORT";
+            String text = "GET /" + secret + " HTTP/1.1\\r\\nHost: internal.test\\r\\n\\r\\n";
+            var e = F5Log.parse("ASM:" + secret + "=\"abc\",raw_request=\"" + text + "\",cookie=\"ticket\"").events().getFirst();
+            var session = new FieldSuggestion(e, 4);
+            String prompt = session.prompt();
+            for (String value : List.of(secret, "internal.test", "ticket", "cookie"))
+                isFalse(prompt.contains(value), "no input values or unrecognised keys");
+            String sample = prompt.lines().filter(s -> s.startsWith("{\"version\"")).findFirst().orElseThrow();
+            isNull(session.read(sample, 4), "uncertain leaves previous result");
+            String candidate = sample.replace("uncertain", "candidate").replace("null", "\"f1\"");
+            equal(session.read(candidate, 4).request(), text.replace("\\r\\n", "\r\n"), "local text only");
+            for (String invalid : List.of(candidate.replace("f1\"", "f9\""), candidate.replace("kv", "json"),
+                    candidate.replace("candidate", "run"), candidate + "{}", candidate.replace("{", "{\"version\":1,"),
+                    candidate.replace("{", "{\"target\":0,"), candidate.replace("[]", "[[[]]]"), candidate.repeat(99))) {
+                try { session.read(invalid, 4); throw new AssertionError("accepted invalid answer"); }
+                catch (IllegalArgumentException expected) { /* rejected */ }
+            }
+            try { session.read(candidate, 5); throw new AssertionError("stale revision"); }
+            catch (IllegalArgumentException expected) { /* rejected */ }
+            try { new FieldSuggestion(e, 4).read(candidate, 4); throw new AssertionError("different session"); }
+            catch (IllegalArgumentException expected) { /* rejected */ }
+        });
         Harness.test("bounded, repeatable and cancellable", () -> {
             equal(F5Log.parse("[".repeat(5000)).status(), F5Log.Status.UNSUPPORTED, "deep nesting");
             equal(F5Log.parse("x".repeat(F5Log.MAX_CHARS + 1)).status(), F5Log.Status.UNSUPPORTED, "size");

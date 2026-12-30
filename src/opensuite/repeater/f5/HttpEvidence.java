@@ -117,7 +117,7 @@ final class HttpEvidence {
         String changes = profile + " decoded once per layer"
                 + (profile.endsWith("ASM KV") ? " (quoted escapes including CR/LF)" : "")
                 + ". Request text only. No URL decoding, decompression or HTTP repairs.";
-        return new Event(id, profile, offset, fields, request, headers, length, target, status, String.join("\n", notes), changes);
+        return new Event(id, profile, offset, fields, request, headers, length, target, status, String.join("\n", notes), changes, warning);
     }
 
     private void note(String message) {

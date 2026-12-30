@@ -19,7 +19,7 @@ public final class F5Log {
     private static final int MAX_EVENTS = 100, MAX_FIELDS = 1024;
     private static final Set<String> KNOWN = Set.of("request", "raw_event", "method", "uri",
             "support_id", "dest_ip", "dest_port", "protocol", "request_status", "headers",
-            "response", "ip_client", "vs_name", "violations", "response_code");
+            "response", "ip_client", "vs_name", "violations", "response_code", "http_request", "raw_request");
 
     public enum Status { EXTRACTED, PARTIAL, AMBIGUOUS, METADATA_ONLY, SELECT_EVENT, UNSUPPORTED }
 
@@ -33,7 +33,7 @@ public final class F5Log {
 
     public record Event(int id, String profile, int offset, Map<String, String> fields, String request,
                         List<String> headers, int bodyBytes, Target target, Status status,
-                        String warnings, String changes) {
+                        String warnings, String changes, String wrapperWarning) {
         public Event {
             fields = Collections.unmodifiableMap(new LinkedHashMap<>(fields));
             headers = List.copyOf(headers);

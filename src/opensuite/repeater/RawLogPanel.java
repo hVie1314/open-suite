@@ -2,6 +2,8 @@ package opensuite.repeater;
 
 import opensuite.core.Settings;
 import opensuite.repeater.f5.F5Log;
+import opensuite.repeater.f5.FieldSuggestion;
+import opensuite.ui.WebLinks;
 import opensuite.ui.HexView;
 import opensuite.ui.Hotkeys;
 import opensuite.ui.PrettyPrint;
@@ -35,6 +37,8 @@ final class RawLogPanel extends JPanel {
     final JComboBox<String> events = new JComboBox<>();
     final JLabel status = Ui.bold("Paste a BIG-IP event");
     private final JButton open = button("Open Raw", () -> views.setSelectedComponent(rawView));
+    private final JButton assist = button("AI Assist", this::assist);
+    private Preview current;
     private final UndoManager undo = new UndoManager();
     private final Timer debounce = new Timer(250, e -> parse());
     private SwingWorker<Batch, Void> worker;
@@ -77,10 +81,12 @@ final class RawLogPanel extends JPanel {
         add(split, BorderLayout.CENTER);
 
         open.setEnabled(false);
+        assist.setEnabled(false);
         JPanel actions = Ui.row(button("Paste", input::paste), button("Select all", input::selectAll),
                 button("Undo", this::undo), button("Clear", this::clear), button("Parse again", this::parse), open);
         JPanel bottom = new JPanel(new BorderLayout(0, 4));
         bottom.add(actions, BorderLayout.CENTER);
+        bottom.add(assist, BorderLayout.EAST);
         bottom.add(Ui.label("UTF-8 of received text only. Pretty is for display. Back to draft discards the log."), BorderLayout.SOUTH);
         add(bottom, BorderLayout.SOUTH);
         views.addChangeListener(e -> {
@@ -257,6 +263,8 @@ final class RawLogPanel extends JPanel {
 
     private void select(int index) {
         Preview p = index < 0 ? null : previews.get(index);
+        current = p;
+        assist.setEnabled(p != null);
         open.setEnabled(p != null && p.bytes != null);
         raw.setText(p == null ? "" : p.event.request());
         pretty.setText(p == null ? "" : p.formatted);
@@ -267,5 +275,80 @@ final class RawLogPanel extends JPanel {
         if (p != null) status.setText(p.event.status().name() + "   " + p.event.profile()
                 + (p.bytes == null ? "" : "   " + p.bytes.length + " bytes"));
         else if (!previews.isEmpty()) status.setText("SELECT_EVENT");
+    }
+
+    private void assist() {
+        Preview before = current;
+        if (before == null) return;
+        long version = revision;
+        FieldSuggestion session = new FieldSuggestion(before.event, version);
+        JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(this), "AI Assist", Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JTextArea prompt = text(false), answer = text(true);
+        prompt.setText(session.prompt());
+        prompt.setCaretPosition(0);
+        prompt.setLineWrap(true);
+        prompt.setWrapStyleWord(true);
+        JLabel note = Ui.label("Review the synthetic example. Paste and submit it yourself if permitted.");
+        JButton copy = button("Copy prompt & open ChatGPT", () -> {
+            try {
+                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                        new java.awt.datatransfer.StringSelection(session.prompt()), null);
+            } catch (RuntimeException e) { note.setText("Clipboard unavailable. Select and copy the prompt manually."); return; }
+            note.setText("Copied. If your browser does not open, visit https://chatgpt.com/ manually.");
+            Thread.startVirtualThread(() -> WebLinks.launch("https://chatgpt.com/"));
+        });
+        JButton apply = Ui.button("Import AI result");
+        apply.addActionListener(e -> {
+            if (answer.getDocument().getLength() > 4096) { note.setText("Maximum response length is 4,096 characters."); return; }
+            String json = answer.getText();
+            apply.setEnabled(false);
+            new SwingWorker<Preview, Void>() {
+                @Override protected Preview doInBackground() {
+                    var candidate = session.read(json, version);
+                    return candidate == null ? null : preview(candidate);
+                }
+                @Override protected void done() {
+                    if (!dialog.isDisplayable() || current != before || revision != version) return;
+                    apply.setEnabled(true);
+                    Preview candidate;
+                    try { candidate = get(); }
+                    catch (Exception ex) {
+                        note.setText(ex.getCause() instanceof IllegalArgumentException x ? x.getMessage() : "Invalid result.");
+                        return;
+                    }
+                    if (candidate == null) { note.setText("Uncertain. Preview unchanged."); return; }
+                    String a = value(before.event.request()), b = value(candidate.event.request());
+                    if (a.equals(b)) { note.setText("No differences. Preview unchanged."); return; }
+                    JTextArea diff = text(false);
+                    int at = java.util.Arrays.mismatch(a.getBytes(java.nio.charset.StandardCharsets.UTF_8), candidate.bytes);
+                    diff.setText(candidate.event.profile() + "   First differing UTF-8 byte " + at
+                            + "\n\n- Current request\n" + a + "\n\n+ Local candidate\n" + b);
+                    diff.setCaretPosition(0);
+                    JScrollPane view = Ui.scroll(diff);
+                    view.setPreferredSize(new Dimension(650, 340));
+                    int choice = JOptionPane.showConfirmDialog(dialog, view, "Use this local preview?", JOptionPane.OK_CANCEL_OPTION);
+                    if (choice != JOptionPane.OK_OPTION || current != before || revision != version) return;
+                    var updated = new java.util.ArrayList<>(previews);
+                    updated.set(before.event.id() - 1, candidate);
+                    previews = List.copyOf(updated);
+                    revision++;
+                    select(candidate.event.id() - 1);
+                    dialog.dispose();
+                }
+            }.execute();
+        });
+        JPanel body = new JPanel(new BorderLayout(0, 6));
+        body.setBorder(Ui.pad(8, 8, 8, 8));
+        body.add(note, BorderLayout.NORTH);
+        JPanel panes = new JPanel(new GridLayout(2, 1, 0, 6));
+        panes.add(Ui.scroll(prompt));
+        panes.add(Ui.scroll(answer));
+        body.add(panes, BorderLayout.CENTER);
+        body.add(Ui.row(copy, apply, button("Close", dialog::dispose)), BorderLayout.SOUTH);
+        dialog.add(body);
+        dialog.setSize(720, 540);
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
     }
 }
