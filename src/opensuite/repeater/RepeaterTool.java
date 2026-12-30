@@ -160,7 +160,7 @@ public class RepeaterTool implements ToolModule {
         Closed c = closed.poll();
         if (c == null) return;
         if (c.webSocketUrl() != null) newWebSocketTab(c.webSocketUrl());
-        else newTab(c.svc(), new HttpMessage(c.request()), null);
+        else newTab(c.svc(), new HttpMessage(c.request()), null, false);
     }
 
     /** The menu of the "+" tab: what can be opened, and what can be done to the strip. */
@@ -490,6 +490,7 @@ public class RepeaterTool implements ToolModule {
     }
 
     private void rememberClosed(Component tab) {
+        if (tab instanceof RepeaterTab t) t.leaveLog();
         if (tab instanceof RepeaterTab http) closed.push(Closed.http(http));
         else if (tab instanceof WebSocketTab ws) closed.push(Closed.webSocket(ws));
         else return;
@@ -880,6 +881,7 @@ public class RepeaterTool implements ToolModule {
      * true keeps the connection open for the next request; false gives each request a connection of its own.
      */
     private void sendInSequence(java.util.List<RepeaterTab> all, Boolean oneConnection) {
+        if (all.stream().anyMatch(RepeaterTab::offline)) return;
         if (groupSending) return;   // a group is already on its way; Send twice does not send it twice
         groupSending = true;
         Thread t = new Thread(() -> {
@@ -924,6 +926,7 @@ public class RepeaterTool implements ToolModule {
     /** Send pressed in a grouped tab whose group is set to send as a group. */
     void sendGroup(TabGroup g) {
         java.util.List<RepeaterTab> members = requestMembers(g);
+        if (members.stream().anyMatch(RepeaterTab::offline)) return;
         switch (g.mode) {
             case SEQUENCE_SINGLE -> sendInSequence(members, Boolean.TRUE);
             case SEQUENCE_SEPARATE -> sendInSequence(members, Boolean.FALSE);
@@ -958,6 +961,7 @@ public class RepeaterTool implements ToolModule {
 
     /** Send every tab's request at the same moment, each on its own connection. */
     private void sendAllInParallel() {
+        if (requestTabs().stream().anyMatch(RepeaterTab::offline)) return;
         for (RepeaterTab tab : requestTabs()) tab.send();
     }
 
@@ -974,10 +978,11 @@ public class RepeaterTool implements ToolModule {
         add(m, "Rename tab", () -> renameTab(index));
         if (http) {
             RepeaterTab tab = (RepeaterTab) c;
-            add(m, "Duplicate tab", () -> newTab(tab.service(), new HttpMessage(tab.reqEditor.bytes()), null));
+            add(m, "Duplicate tab", () -> newTab(tab.service(), new HttpMessage(tab.reqEditor.bytes().clone()), null, !tab.offline()));
             m.addSeparator();
-            add(m, "Send all tabs in sequence (separate connections)", this::sendAllInSequence);
-            add(m, "Send all tabs in parallel", this::sendAllInParallel);
+            boolean canSend = requestTabs().stream().noneMatch(RepeaterTab::offline);
+            add(m, "Send all tabs in sequence (separate connections)", this::sendAllInSequence).setEnabled(canSend);
+            add(m, "Send all tabs in parallel", this::sendAllInParallel).setEnabled(canSend);
         } else {
             WebSocketTab tab = (WebSocketTab) c;
             add(m, "Duplicate tab", () -> newWebSocketTab(tab.url()));
@@ -1126,7 +1131,17 @@ public class RepeaterTool implements ToolModule {
         return snap;
     }
 
+    private void discardLogs() {
+        for (Component c : allRequestComponents()) if (c instanceof RepeaterTab t) t.leaveLog();
+    }
+
+    @Override public void shutdown() {
+        if (SwingUtilities.isEventDispatchThread()) discardLogs();
+        else SwingUtilities.invokeLater(this::discardLogs);
+    }
+
     @Override public void restoreState(java.io.Serializable state) {
+        discardLogs();
         java.util.List<?> rows;
         java.util.List<?> savedGroups = java.util.Collections.emptyList();
         if (state instanceof Snapshot snap) {
@@ -1177,7 +1192,7 @@ public class RepeaterTool implements ToolModule {
                 made = wt;
             } else {
                 HttpService svc = new HttpService(s.host == null ? "127.0.0.1" : s.host, s.port, s.secure);
-                RepeaterTab rt = newTab(svc, new HttpMessage(s.req == null ? new byte[0] : s.req), s.title);
+                RepeaterTab rt = newTab(svc, new HttpMessage(s.req == null ? new byte[0] : s.req), s.title, false);
                 if (s.resp != null && s.resp.length > 0) {
                     rt.respEditor.setMessage(svc, new HttpMessage(s.resp), rt.reqEditor.message());
                 }
@@ -1266,7 +1281,7 @@ public class RepeaterTool implements ToolModule {
 
     private void fillMenu(JMenu menu) {
         menu.removeAll();
-        if (tabs.getSelectedComponent() instanceof RepeaterTab t) {
+        if (tabs.getSelectedComponent() instanceof RepeaterTab t && !t.offline()) {
             // The first two rows of the tab's own menu are its heading; the last is the HTTP version, which the tab shows as a chip.
             JPopupMenu settings = t.tabSettingsMenu();
             java.awt.Component[] rows = settings.getComponents();
@@ -1282,6 +1297,9 @@ public class RepeaterTool implements ToolModule {
         seq.addActionListener(e -> sendAllInSequence());
         JMenuItem par = new JMenuItem("Send all tabs in parallel");
         par.addActionListener(e -> sendAllInParallel());
+        boolean canSend = requestTabs().stream().noneMatch(RepeaterTab::offline);
+        seq.setEnabled(canSend);
+        par.setEnabled(canSend);
         JMenuItem reopen = new JMenuItem("Reopen closed tab");
         reopen.addActionListener(e -> reopenClosed());
         for (JMenuItem m : new JMenuItem[]{ seq, par, reopen }) { m.setFont(Ui.PLAIN); menu.add(m); }
@@ -1326,9 +1344,13 @@ public class RepeaterTool implements ToolModule {
     }
 
     private RepeaterTab newTab(HttpService svc, HttpMessage req, String caption) {
+        return newTab(svc, req, caption, true);
+    }
+
+    private RepeaterTab newTab(HttpService svc, HttpMessage req, String caption, boolean probe) {
         if (svc == null) svc = new HttpService("127.0.0.1", 80, false);
         if (req == null) req = new HttpMessage(Bytes.bytes("GET / HTTP/1.1\r\nHost: " + svc.host() + "\r\n\r\n"));
-        RepeaterTab tab = new RepeaterTab(svc, req);
+        RepeaterTab tab = new RepeaterTab(svc, req, probe);
         String title = caption != null && !caption.isBlank() ? caption : String.valueOf(counter.incrementAndGet());
         addTab(title, tab);
         return tab;
@@ -1528,7 +1550,7 @@ public class RepeaterTool implements ToolModule {
 
         @Override public boolean edit(int id, HttpService service, String request, HttpMode mode, String title) {
             RepeaterTab t = request(id);
-            if (t == null || t.sending()) return false;
+            if (t == null || t.offline() || t.sending()) return false;
             if (service != null) t.useTarget(service);
             if (request != null) t.reqEditor.replaceMessageText(request);
             t.setMode(mode);
@@ -1559,7 +1581,7 @@ public class RepeaterTool implements ToolModule {
 
         @Override public java.util.concurrent.CompletableFuture<Sent> send(int id) {
             RepeaterTab t = request(id);
-            return t == null || t.sending() ? null : t.sendAndTell();
+            return t == null || t.offline() || t.sending() ? null : t.sendAndTell();
         }
 
         @Override public boolean cancel(int id) {
@@ -1769,10 +1791,36 @@ public class RepeaterTool implements ToolModule {
         private final java.util.List<Snapshot> history = new java.util.ArrayList<>();
         private int historyPos = -1;
         private final ResponseDiff diff = new ResponseDiff();
+        private final JPanel draft = new JPanel(new BorderLayout());
+        private RawLogPanel log;
+
+        boolean offline() { return log != null; }
+
+        private void openLog() {
+            if (offline()) return;
+            log = new RawLogPanel(ctx.settings(), this::leaveLog);
+            add(log, "log");
+            ((CardLayout) getLayout()).show(this, "log");
+            log.focusInput();
+        }
+
+        private void leaveLog() {
+            if (!offline()) return;
+            log.dispose();
+            remove(log);
+            log = null;
+            ((CardLayout) getLayout()).show(this, "draft");
+        }
 
         RepeaterTab(HttpService svc, HttpMessage req) {
-            super(new BorderLayout());
+            this(svc, req, true);
+        }
+
+        private RepeaterTab(HttpService svc, HttpMessage req, boolean probe) {
+            super(new CardLayout());
+            add(draft, "draft");
             reqEditor = new MessageEditor(ctx, MessageEditor.REQUEST, true);
+            reqEditor.setLocalViewAction("Raw Log", this::openLog);
             respEditor = new MessageEditor(ctx, MessageEditor.RESPONSE, false);
             // The parts of the editor menu that are Repeater's own.
             for (MessageEditor ed : new MessageEditor[]{reqEditor, respEditor}) {
@@ -1797,7 +1845,7 @@ public class RepeaterTool implements ToolModule {
             putClientProperty(Hotkeys.MENU, forHotkeys);
             // "Default to HTTP/2 if the server supports it": asked off the event thread, and
             // only applied while the tab is still on the protocol it opened with.
-            if (svc != null && svc.secure() && ctx.settings().getBool(NetworkConfig.HTTP2_DEFAULT, true)) {
+            if (probe && svc != null && svc.secure() && ctx.settings().getBool(NetworkConfig.HTTP2_DEFAULT, true)) {
                 Thread ask = new Thread(() -> {
                     HttpMode mode = NetworkConfig.defaultMode(svc);
                     if (mode != HttpMode.HTTP_1) SwingUtilities.invokeLater(() -> {
@@ -1909,7 +1957,7 @@ public class RepeaterTool implements ToolModule {
                     BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER), Ui.pad(10, 10, 9, 10)));
             north.add(left, BorderLayout.WEST);
             north.add(right, BorderLayout.EAST);
-            add(north, BorderLayout.NORTH);
+            draft.add(north, BorderLayout.NORTH);
 
             // Request and response side by side, with the layout switch on the
             // response's heading and the side dock beside both.
@@ -1930,7 +1978,7 @@ public class RepeaterTool implements ToolModule {
                 lastSelected[0] = now;
                 respEditor.refreshReflections();
             });
-            add(pair, BorderLayout.CENTER);
+            draft.add(pair, BorderLayout.CENTER);
 
             JPanel south = new JPanel(new BorderLayout());
             // A 26px line under a hairline, across the whole tab.
@@ -1941,7 +1989,7 @@ public class RepeaterTool implements ToolModule {
             status.setText("Ready");
             south.add(status, BorderLayout.CENTER);
             south.add(lengthLabel, BorderLayout.EAST);
-            add(south, BorderLayout.SOUTH);
+            draft.add(south, BorderLayout.SOUTH);
 
             go.addActionListener(e -> send());
             cancel.addActionListener(e -> {
@@ -1979,6 +2027,7 @@ public class RepeaterTool implements ToolModule {
 
         /** Send, or in a group set to send as a group, the group's send. */
         private void send() {
+            if (offline()) return;
             TabGroup g = groupOfTab(this);
             if (g != null && g.mode != SendMode.CURRENT) { sendGroup(g); return; }
             sendNow(null, true);
@@ -2039,7 +2088,7 @@ public class RepeaterTool implements ToolModule {
 
         /** Never used: no target, nothing typed and nothing sent, as the tab Repeater starts with. */
         boolean unused() {
-            return hostField.getText().trim().isEmpty() && reqEditor.bytes().length == 0 && history.isEmpty();
+            return !offline() && hostField.getText().trim().isEmpty() && reqEditor.bytes().length == 0 && history.isEmpty();
         }
 
         /** The arrow shows on a grouped tab only, joined to Send. */
@@ -2089,6 +2138,7 @@ public class RepeaterTool implements ToolModule {
          * no target asks for one; without it the tab says it has none.
          */
         Prepared prepare(boolean askForTarget) {
+            if (offline()) return null;
             if (hostField.getText().trim().isEmpty()) {
                 if (!askForTarget) { status.setText("No target"); return null; }
                 configureTarget();
@@ -2203,6 +2253,7 @@ public class RepeaterTool implements ToolModule {
         }
 
         private void navigate(int delta) {
+            if (offline()) return;
             int target = historyPos + delta;
             if (target < 0 || target >= history.size()) return;
             historyPos = target;

@@ -292,6 +292,14 @@ public class MessageEditor extends JPanel {
         Hotkeys.act(this, "Previous search result in editor", () -> highlightMatches(-1));
         views.addChangeListener(e -> {
             if (rebuildingViews) return;
+            if (localTab != null && views.getSelectedComponent() == localTab) {
+                // Leave even an extension's unsaved document in place while the owner shows its local view.
+                rebuildingViews = true;
+                try { views.setSelectedIndex(Math.max(0, views.indexOfComponent(lastView))); }
+                finally { rebuildingViews = false; }
+                openLocal.run();
+                return;
+            }
             // Render is gone back to for the next response it can show, while it is the view that was chosen.
             if (!renderSwitch) renderWanted = views.getSelectedComponent() == renderView;
             onViewChanged();
@@ -1630,6 +1638,18 @@ public class MessageEditor extends JPanel {
     /** The settings prefix of this editor's views: a response editor's or a request editor's. */
     private String viewPrefix() { return (flags & RESPONSE) != 0 ? "editor.response." : "editor.request."; }
 
+    private JPanel localTab;
+    private Runnable openLocal;
+
+    /** One instance's entry to a view owned entirely outside the message, editor hooks and menus. */
+    public void setLocalViewAction(String caption, Runnable open) {
+        localTab = new JPanel();
+        localTab.setName(caption);
+        openLocal = open;
+        viewSignature = null;
+        applyViewSettings();
+    }
+
     /**
      * Offer the views Settings > User interface > Message editor has ticked,
      * in its order. Raw is always among them.
@@ -1674,6 +1694,7 @@ public class MessageEditor extends JPanel {
                     }
                 }
             }
+            if (localTab != null) views.addTab(localTab.getName(), localTab);
             for (ExtView v : ext) views.addTab(Untrusted.text(v.caption), v.component);
             int keep = was == null ? -1 : views.indexOfTab(was);
             if (views.getTabCount() > 0) views.setSelectedIndex(keep >= 0 ? keep : 0);

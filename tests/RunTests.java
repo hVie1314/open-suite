@@ -281,6 +281,7 @@ public final class RunTests {
         new opensuite.repeater.RepeaterSendGuardTest().run();
         new opensuite.repeater.RepeaterFirstTabTest().run();
         new opensuite.repeater.f5.F5LogTest().run();
+        new opensuite.repeater.RawLogTest().run();
         new opensuite.race.RendezvousTest().run();
         new opensuite.race.ReleaseStrategyTest().run();
         new opensuite.race.RaceRunnerTest().run();

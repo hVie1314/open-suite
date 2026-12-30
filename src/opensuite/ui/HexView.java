@@ -28,6 +28,7 @@ public class HexView extends JPanel {
         table.setCellSelectionEnabled(true);
 
         DefaultTableCellRenderer cells = new DefaultTableCellRenderer() {
+            { putClientProperty("html.disable", Boolean.TRUE); }
             @Override public Component getTableCellRendererComponent(
                     JTable t, Object v, boolean sel, boolean foc, int r, int c) {
                 Component comp = super.getTableCellRendererComponent(t, v, sel, foc, r, c);
