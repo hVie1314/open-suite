@@ -62,8 +62,38 @@ public final class RawLogTest {
         return (RawLogPanel) field(t, "log");
     }
 
+    private static JMenuItem item(RepeaterTool tool, RepeaterTool.RepeaterTab t, String name) {
+        try {
+            var menu = RepeaterTool.class.getDeclaredMethod("tabMenu", java.awt.Component.class);
+            menu.setAccessible(true);
+            for (var c : ((JPopupMenu) menu.invoke(tool, t)).getComponents()) {
+                if (c instanceof JMenuItem action && name.equals(action.getText())) return action;
+            }
+            throw new AssertionError("No " + name);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+
     public void run() {
         Harness.suite("Repeater offline log");
+        Harness.test("the input and evidence sidebar both have room after the first layout", () -> {
+            RawLogPanel[] panel = new RawLogPanel[1];
+            JFrame[] frame = new JFrame[1];
+            try {
+                edt(() -> {
+                    frame[0] = new JFrame();
+                    panel[0] = new RawLogPanel(new Settings(), () -> {});
+                    frame[0].add(panel[0]);
+                    frame[0].setSize(1000, 600);
+                    frame[0].setVisible(true);
+                });
+                await(() -> panel[0].input.getWidth() > 300 && panel[0].details.getWidth() > 150);
+            } finally {
+                edt(() -> {
+                    if (panel[0] != null) panel[0].dispose();
+                    if (frame[0] != null) frame[0].dispose();
+                });
+            }
+        });
         Harness.test("empty HTTP tab only, last paste wins, settings, selection, error and disposal", () -> {
             SuiteContext ctx = new SuiteContext();
             RepeaterTool tool = new RepeaterTool();
@@ -115,6 +145,35 @@ public final class RawLogTest {
             });
         });
 
+        Harness.test("duplicate and reopen copy just the draft after a successful preview", () -> {
+            var ctx = new SuiteContext();
+            var tool = new RepeaterTool();
+            RawLogPanel[] p = new RawLogPanel[1];
+            RepeaterTool.RepeaterTab[] tab = new RepeaterTool.RepeaterTab[1];
+            edt(() -> {
+                tool.init(ctx);
+                tool.tabs();
+                tab[0] = tool.receiveRequest(new HttpService("draft.test", 80, false), new HttpMessage(Bytes.bytes(DRAFT)), null);
+                p[0] = enter(tab[0]);
+                p[0].input.setText(LOG);
+                p[0].parse();
+            });
+            await(() -> p[0].raw.getText().equals(TEXT));
+            edt(() -> {
+                isFalse(saved(tool).contains(CANARY), "preview absent from autosave");
+                item(tool, tab[0], "Duplicate tab").doClick(0);
+                JTabbedPane tabs = (JTabbedPane) field(tool, "tabs");
+                var duplicate = (RepeaterTool.RepeaterTab) tabs.getSelectedComponent();
+                isFalse(duplicate.offline(), "duplicate is a draft");
+                item(tool, tab[0], "Close tab").doClick(0);
+                equal(p[0].input.getText(), "", "closed tab input discarded");
+                item(tool, duplicate, "Reopen closed tab").doClick(0);
+                equal(ctx.repeaterControl().tabs().size(), 2, "duplicate and reopened");
+                for (var row : ctx.repeaterControl().tabs())
+                    equal(new String(row.request().raw(), UTF_8), DRAFT, "draft only");
+                tool.shutdown();
+            });
+        });
         Harness.test("buttons, group, hooks, control, project, history and restore see only the draft", () -> {
             var ctx = new SuiteContext();
             var tool = new RepeaterTool();
@@ -139,6 +198,9 @@ public final class RawLogTest {
                     var result = new HttpClient.Result();
                     result.response = new HttpMessage(Bytes.bytes("HTTP/1.1 204 No Content\r\n\r\n"));
                     t.show(t.prepare(false), result, 2);
+                    MessageEditor response = (MessageEditor) field(t, "respEditor");
+                    response.showExtra(true);
+                    isTrue(response.extraShowing(), "response Diff");
                     int count = ctx.store().size();
                     var view = enter(t);
                     view.input.setText(LOG);
@@ -158,6 +220,7 @@ public final class RawLogTest {
                     isFalse(saved(tool).contains(CANARY), "project");
                     equal(new String(control.tabs().getFirst().request().raw(), UTF_8), DRAFT, "draft");
                     equal(t.service().host(), "draft.test", "target");
+                    isTrue(response.extraShowing(), "Diff preserved behind the preview");
                     tool.restoreState(tool.saveState());
                     equal(view.input.getText(), "", "input released");
                     isFalse(saved(tool).contains(CANARY), "restore");

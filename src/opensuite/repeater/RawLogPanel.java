@@ -75,8 +75,7 @@ final class RawLogPanel extends JPanel {
         side.add(Ui.scroll(details), BorderLayout.CENTER);
         side.setPreferredSize(new Dimension(Ui.wide(345), 120));
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, views, side);
-        split.setResizeWeight(0.7);
-        split.setDividerLocation(0.7);
+        Ui.balance(split, 0.7);
         split.setBorder(null);
         add(split, BorderLayout.CENTER);
 
