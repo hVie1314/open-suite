@@ -1,0 +1,1 @@
+<134>Dec 30 07:15:02 waf-lab ASM:request="GET /status HTTP/1.1\r\nHost: [2001:db8::50]:8443\r\n\r\n",protocol="HTTPS",dest_port="8443"

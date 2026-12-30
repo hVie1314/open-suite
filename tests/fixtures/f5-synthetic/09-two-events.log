@@ -1,0 +1,2 @@
+<134>Dec 30 07:15:02 waf-lab ASM:support_id="18205860747014045721",request_status="passed",response_code="200",ip_client="192.0.2.20",dest_ip="198.51.100.20",dest_port="443",protocol="HTTPS",request="GET /report?tag=a%2Bb&tag=c+d&empty= HTTP/1.1\r\nHost: portal.example.test\r\nX-Forwarded-For: 203.0.113.9, 192.0.2.10\r\nX-Trace: one\r\nX-Trace: two\r\n\r\n"
+<134>Dec 30 07:15:02 waf-lab ASM:request="GET /status HTTP/1.1\r\nHost: [2001:db8::50]:8443\r\n\r\n",protocol="HTTPS"

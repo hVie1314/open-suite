@@ -1,0 +1,1 @@
+<134>Dec 30 07:15:02 waf-lab ASM:request="GET / HTTP/1.1\r\nHost: a.example.test\r\nHost: b.example.test\r\n\r\n"

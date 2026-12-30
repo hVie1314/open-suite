@@ -1,0 +1,1 @@
+{"event": {"request": "POST /notes HTTP/1.1\r\nHost: portal.example.test\r\nContent-Type: application/json\r\nContent-Length: 110\r\n\r\n{\"note\":\"Hà Nội, dòng 1\\ndòng 2\",\"label\":\"a=b, \\\"demo\\\"\",\"path\":\"folder\\\\notes\",\"token_demo\":\"%2522+%22\"}", "response": "HTTP/1.1 204 No Content\r\n\r\n"}, "protocol": "HTTPS"}

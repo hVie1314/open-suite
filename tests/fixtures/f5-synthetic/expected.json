@@ -1,0 +1,95 @@
+{
+  "format": "open-suite-f5-synthetic-v1",
+  "cases": [
+    {
+      "file": "01-asm.log",
+      "expected_request_text": "GET /report?tag=a%2Bb&tag=c+d&empty= HTTP/1.1\r\nHost: portal.example.test\r\nX-Forwarded-For: 203.0.113.9, 192.0.2.10\r\nX-Trace: one\r\nX-Trace: two\r\n\r\n",
+      "expected_utf8_bytes": 146,
+      "body_utf8_bytes": 0,
+      "expected_status": "EXTRACTED",
+      "observed_authority": "portal.example.test",
+      "check_vi": "Giữ 2 X-Trace, tag lặp, %2B, dấu + và giá trị rỗng. support_id là chuỗi. VIP khác Host là bình thường."
+    },
+    {
+      "file": "02-json.json",
+      "expected_request_text": "POST /notes HTTP/1.1\r\nHost: portal.example.test\r\nContent-Type: application/json\r\nContent-Length: 110\r\n\r\n{\"note\":\"Hà Nội, dòng 1\\ndòng 2\",\"label\":\"a=b, \\\"demo\\\"\",\"path\":\"folder\\\\notes\",\"token_demo\":\"%2522+%22\"}",
+      "expected_utf8_bytes": 214,
+      "body_utf8_bytes": 110,
+      "expected_status": "EXTRACTED",
+      "observed_authority": "portal.example.test",
+      "check_vi": "Chỉ gỡ lớp JSON ngoài. Trong body, escape JSON vẫn là ký tự. Không nối response hoặc unescape lần hai."
+    },
+    {
+      "file": "03-form.log",
+      "expected_request_text": "POST /notes HTTP/1.1\r\nHost: portal.example.test\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 41\r\n\r\nq=%252F&x=one+two&x=one%20two&empty=&flag",
+      "expected_utf8_bytes": 161,
+      "body_utf8_bytes": 41,
+      "expected_status": "EXTRACTED",
+      "observed_authority": "portal.example.test",
+      "check_vi": "Không trim, không đổi + thành space, không gộp tham số, không nối metadata và response."
+    },
+    {
+      "file": "04-short.log",
+      "expected_request_text": "POST /notes HTTP/1.1\r\nHost: portal.example.test\r\nContent-Type: text/plain\r\nContent-Length: 12\r\n\r\npart",
+      "expected_utf8_bytes": 101,
+      "body_utf8_bytes": 4,
+      "expected_status": "PARTIAL",
+      "observed_authority": "portal.example.test",
+      "check_vi": "Body còn 4 byte, khai báo 12. Không bù 8 byte. Giá trị 0 không phải mã HTTP."
+    },
+    {
+      "file": "05-metadata.log",
+      "expected_request_text": null,
+      "expected_utf8_bytes": null,
+      "body_utf8_bytes": null,
+      "expected_status": "METADATA_ONLY",
+      "observed_authority": null,
+      "check_vi": "Thiếu request. Không tạo dòng HTTP hoặc lấy IP để điền domain."
+    },
+    {
+      "file": "06-conflict.log",
+      "expected_request_text": "GET / HTTP/1.1\r\nHost: a.example.test\r\nHost: b.example.test\r\n\r\n",
+      "expected_utf8_bytes": 62,
+      "body_utf8_bytes": 0,
+      "expected_status": "AMBIGUOUS",
+      "observed_authority": null,
+      "check_vi": "Giữ hai dòng Host. Hiển thị xung đột, không chọn một tên đại diện."
+    },
+    {
+      "file": "07-csv.csv",
+      "expected_request_text": "POST /notes HTTP/1.1\r\nHost: portal.example.test\r\nContent-Type: application/json\r\nContent-Length: 110\r\n\r\n{\"note\":\"Hà Nội, dòng 1\\ndòng 2\",\"label\":\"a=b, \\\"demo\\\"\",\"path\":\"folder\\\\notes\",\"token_demo\":\"%2522+%22\"}",
+      "expected_utf8_bytes": 214,
+      "body_utf8_bytes": 110,
+      "expected_status": "EXTRACTED",
+      "observed_authority": "portal.example.test",
+      "check_vi": "Gỡ lớp CSV trước, rồi KV theo quy ước mẫu. Kết quả giống mẫu 02."
+    },
+    {
+      "file": "08-ipv6.log",
+      "expected_request_text": "GET /status HTTP/1.1\r\nHost: [2001:db8::50]:8443\r\n\r\n",
+      "expected_utf8_bytes": 51,
+      "body_utf8_bytes": 0,
+      "expected_status": "EXTRACTED",
+      "observed_authority": "[2001:db8::50]:8443",
+      "check_vi": "Hiển thị IPv6 và port riêng. Không gọi đây là tên miền."
+    },
+    {
+      "file": "09-two-events.log",
+      "expected_request_text": null,
+      "expected_utf8_bytes": null,
+      "body_utf8_bytes": null,
+      "expected_status": "SELECT_EVENT",
+      "observed_authority": null,
+      "check_vi": "Chờ người dùng chọn một bản ghi. Sau khi chọn, đối chiếu với mẫu 01 hoặc 08. Không ghép hai request."
+    },
+    {
+      "file": "10-multipart.json",
+      "expected_request_text": "POST /notes HTTP/1.1\r\nHost: portal.example.test\r\nContent-Type: multipart/form-data; boundary=demoB\r\nContent-Length: 83\r\n\r\n--demoB\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\na,b=c  \r\n\r\nend\r\n--demoB--\r\n",
+      "expected_utf8_bytes": 205,
+      "body_utf8_bytes": 83,
+      "expected_status": "EXTRACTED",
+      "observed_authority": "portal.example.test",
+      "check_vi": "Giữ boundary, dấu cách cuối dòng, dòng trống trong nội dung và CRLF cuối body."
+    }
+  ]
+}

@@ -22,6 +22,9 @@ __pycache__/
 *.orig
 *.tmp
 *.log
+!/tests/fixtures/f5-synthetic/*.log
+/testdata/
+/Open-Suite-F5-Master-Prompt-VI.md
 *~
 .DS_Store
 .idea/

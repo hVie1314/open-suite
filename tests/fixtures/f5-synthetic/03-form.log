@@ -1,0 +1,1 @@
+<134>Dec 30 07:15:02 waf-lab ASM:request="POST /notes HTTP/1.1\r\nHost: portal.example.test\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 41\r\n\r\nq=%252F&x=one+two&x=one%20two&empty=&flag",violations="sample, for display",response="HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"

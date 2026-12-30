@@ -1,0 +1,1 @@
+{"request": "POST /notes HTTP/1.1\r\nHost: portal.example.test\r\nContent-Type: multipart/form-data; boundary=demoB\r\nContent-Length: 83\r\n\r\n--demoB\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\na,b=c  \r\n\r\nend\r\n--demoB--\r\n"}
