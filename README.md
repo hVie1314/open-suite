@@ -4,6 +4,10 @@
 
 <p>Free and open-source web security testing, built on the ZAP engine.</p>
 
+<p><strong>Custom build with F5 WAF Raw Log in Repeater</strong><br>
+The download badges below point to official upstream releases. For the custom build, use the
+portable packages built from this branch or <a href="#build-from-source">build from source</a>.</p>
+
 <p>
 <a href="https://github.com/open-web-security/open-suite/releases/latest/download/opensuite-linux-x64.appimage"><img src="https://img.shields.io/badge/Download-Linux%20(x86__64)-26639C?style=for-the-badge&labelColor=414143&logo=linux&logoColor=white" alt="Download the latest AppImage for 64-bit x86 Linux"></a>
 &nbsp;
@@ -27,6 +31,27 @@
 <p><sub>The Dashboard after a scan: the crawl's locations and requests, the audit's findings by severity, and the most serious vulnerabilities as they were confirmed.</sub></p>
 
 </div>
+
+## Offline F5 WAF review
+
+This fork is based on [Open Suite e51d2dd2](https://github.com/open-web-security/open-suite/tree/e51d2dd20948f6ffea368f1f5638bb21dc0087ca).
+Open **Repeater**, close the introduction if shown, and choose **Request > Raw Log** in an HTTP tab.
+Paste a BIG-IP ASM / Advanced WAF event. Choose a record if prompted, read **Observed target**
+and the warnings, then choose **Open Raw**, **Pretty** or **Hex**. **Back to draft** discards
+the temporary view and restores the request and response.
+
+Supported exports include quoted syslog `ASM:` fields, JSON including a nested `event`, and
+headered CSV including a quoted `raw_event`. Hex shows UTF-8 of the extracted text.
+Masking, truncation, binary loss and clipboard conversions can prevent byte-for-byte recovery.
+The viewer does not look up hosts, send traffic, update the connection target, save evidence
+to projects or pass it to editor extensions. Other tools and startup checks retain their usual behaviour.
+Optional **AI Assist** shows a synthetic example. Only an explicit click copies the example and
+opens the ChatGPT home page. Review and submit it manually if permitted.
+
+On Windows x64, extract the entire custom ZIP and run `OpenSuite\OpenSuite.exe`. On Linux x64,
+run `chmod +x opensuite-linux-x64.appimage && ./opensuite-linux-x64.appimage`.
+See the [Vietnamese SOC guide](learn/Open-Suite-Blue-Team-VI.md) and
+[synthetic fixtures](tests/fixtures/f5-synthetic/README.md).
 
 ## What it is
 
